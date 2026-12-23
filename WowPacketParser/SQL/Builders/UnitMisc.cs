@@ -487,7 +487,8 @@ namespace WowPacketParser.SQL.Builders
 
             Dictionary<uint, (UInt32 Level, UInt32 UnitClass, Int32[] Stats)> cls = new();
             Dictionary<uint, (UInt32 Entry, Int32[] Resistances)> resists = new();
-            Dictionary<(uint, uint), (UInt32 Entry, float Multiplier, float Variance, float MinDamage, float MaxDamage, uint speed, float calcMin, float calcMax, float attackPower, float sniffedAttackPower, uint level, uint unitClass)> meleeDamage = new();
+            Dictionary<uint, (UInt32 Entry, Int32 Armor)> armors = new();
+            Dictionary<(uint, uint), (UInt32 Entry, float Multiplier, float Variance, float MinDamage, float MaxDamage, uint speed, float calcMin, float calcMax, float attackPower, float sniffedAttackPower, uint level, uint unitClass, string name)> meleeDamage = new();
 
             // LOAD CLS FROM DB FOR MELEE
 
@@ -495,22 +496,36 @@ namespace WowPacketParser.SQL.Builders
             {
                 foreach (var data in Storage.CreatureStats)
                 {
-                    if (data.Value.AttackPower == 0)
+                    if (data.Value.Resistances[0] == 0) // armor
                         continue;
 
-                    outputFile.Write(data.Value.ToString(StoreGetters.GetName(StoreNameType.Unit, (int)data.Value.Entry, false)));
-                    if (!cls.ContainsKey(data.Value.Level * 100 + data.Value.Class))
-                        cls.Add(data.Value.Level * 100 + data.Value.Class, ( 
-                            data.Value.Level,
-                            data.Value.Class,
-                            data.Value.Stats
-                        ));
+                    if (data.Value.AttackPower != 0)
+                    {
+                        outputFile.Write(data.Value.ToString(StoreGetters.GetName(StoreNameType.Unit, (int)data.Value.Entry, false)));
+                        if (!cls.ContainsKey(data.Value.Level * 100 + data.Value.Class))
+                            cls.Add(data.Value.Level * 100 + data.Value.Class, (
+                                data.Value.Level,
+                                data.Value.Class,
+                                data.Value.Stats
+                            ));
+                    }
 
-                    if (!resists.ContainsKey(data.Value.Entry) && data.Value.Resistances.Skip(1).Any(p => p != 0))
-                        resists.Add(data.Value.Entry, (
-                            data.Value.Entry,
-                            data.Value.Resistances
-                        ));
+                    
+                    {
+                        if (data.Value.Resistances.Skip(1).Any(p => p != 0))
+                        {
+                            if (!resists.ContainsKey(data.Value.Entry))
+                            {
+                                resists.Add(data.Value.Entry, (
+                                    data.Value.Entry,
+                                    data.Value.Resistances
+                                ));
+                            }
+                        }
+                        else if (!armors.ContainsKey(data.Value.Entry))
+                            armors.Add(data.Value.Entry, (data.Value.Entry, data.Value.Resistances[0]));
+                    }
+
                 }
             }
 
@@ -521,6 +536,10 @@ namespace WowPacketParser.SQL.Builders
             using (StreamWriter outputFile = new StreamWriter(Path.Combine(Environment.CurrentDirectory, "resists.txt")))
                 foreach (var data in resists)
                     outputFile.WriteLine("UPDATE creature_template SET ResistanceHoly=" + data.Value.Resistances[1] + ", ResistanceFire=" + data.Value.Resistances[2] + ", ResistanceNature=" + data.Value.Resistances[3] + ", ResistanceFrost=" + data.Value.Resistances[4] + ", ResistanceShadow=" + data.Value.Resistances[5] + ", ResistanceArcane=" + data.Value.Resistances[6] + " WHERE Entry=" + data.Value.Entry + ";");
+
+            using (StreamWriter outputFile = new StreamWriter(Path.Combine(Environment.CurrentDirectory, "armors.txt")))
+                foreach (var data in armors)
+                    outputFile.WriteLine($"Entry: {data.Value.Entry} Armor: {data.Value.Armor}");
 
             if (Settings.TargetedProject == TargetedProject.Cmangos)
             {
@@ -545,6 +564,9 @@ mainMaxDmg = ((cCLS->BaseDamage * cinfo->DamageVariance * 1.5f) + (cCLS->BaseMel
 
                             var creatureTemplatesDb = SQLDatabase.Get<CreatureTemplateCmangosTbc>();
                             var creatureTemplate = creatureTemplatesDb.Where(p => p.Data.Entry == data.Value.Entry).SingleOrDefault();
+
+                            if (creatureTemplate == null)
+                                continue;
 
                             float baseDmgExpac = 0;
                             switch (creatureTemplate.Data.Expansion)
@@ -578,7 +600,7 @@ mainMaxDmg = ((cCLS->BaseDamage * cinfo->DamageVariance * 1.5f) + (cCLS->BaseMel
                             float calcMax = ((baseDmgExpac + baseDmgExpac * roundedVariance / 2) + (attackPower / 14.0f) * assumedAPScaler) * roundedMulti;
 
                             if (!meleeDamage.ContainsKey((data.Value.Entry, data.Value.Level)))
-                                meleeDamage.Add((data.Value.Entry, data.Value.Level), (data.Value.Entry, MathF.Round(multi, 6), MathF.Round(variance, 6), data.Value.MinDamage, data.Value.MaxDamage, data.Value.MeleeBaseAttackTime, calcMin, calcMax, data.Value.AttackPower, clsEntry.Data.BaseMeleeAttackPower, data.Value.Level, data.Value.Class));
+                                meleeDamage.Add((data.Value.Entry, data.Value.Level), (data.Value.Entry, MathF.Round(multi, 6), MathF.Round(variance, 6), data.Value.MinDamage, data.Value.MaxDamage, data.Value.MeleeBaseAttackTime, calcMin, calcMax, data.Value.AttackPower, clsEntry.Data.BaseMeleeAttackPower, data.Value.Level, data.Value.Class, creatureTemplate.Data.Name));
                         }
                     }
                 }
@@ -586,7 +608,7 @@ mainMaxDmg = ((cCLS->BaseDamage * cinfo->DamageVariance * 1.5f) + (cCLS->BaseMel
 
             using (StreamWriter outputFile = new StreamWriter(Path.Combine(Environment.CurrentDirectory, "meleeDamage.txt")))
                 foreach (var data in meleeDamage)
-                    outputFile.WriteLine("UPDATE creature_template SET DamageMultiplier=" + data.Value.Multiplier + ", DamageVariance=" + data.Value.Variance + ", MinMeleeDmg=" + data.Value.MinDamage + ", MaxMeleeDmg=" + data.Value.MaxDamage + " WHERE Entry=" + data.Value.Entry + "; -- Speed: " + data.Value.speed + " CalcMin: " + data.Value.calcMin + " CalcMax: " + data.Value.calcMax + " SniffedAP: " + data.Value.attackPower + " DBAP: " + data.Value.sniffedAttackPower + " Level: " + data.Value.level + " Class: " + data.Value.unitClass);
+                    outputFile.WriteLine("UPDATE creature_template SET DamageMultiplier=" + data.Value.Multiplier + ", DamageVariance=" + data.Value.Variance + ", MinMeleeDmg=" + data.Value.MinDamage + ", MaxMeleeDmg=" + data.Value.MaxDamage + " WHERE Entry=" + data.Value.Entry + "; -- Speed: " + data.Value.speed + " CalcMin: " + data.Value.calcMin + " CalcMax: " + data.Value.calcMax + " SniffedAP: " + data.Value.attackPower + " DBAP: " + data.Value.sniffedAttackPower + " Level: " + data.Value.level + " Class: " + data.Value.unitClass + " Name: " + data.Value.name);
 
             return SQLUtil.Compare(Storage.CreatureSpellLists, templatesDb, StoreNameType.None);
         }

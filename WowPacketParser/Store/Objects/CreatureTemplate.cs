@@ -284,6 +284,8 @@ namespace WowPacketParser.Store.Objects
         public uint DifficultyEntry1;
         [DBFieldName("Expansion")]
         public int Expansion;
+        [DBFieldName("Name")]
+        public string Name;
     }
 
     [DBTableName("creature_template_classlevelstats")]
