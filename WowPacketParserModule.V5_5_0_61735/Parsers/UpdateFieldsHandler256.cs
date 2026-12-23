@@ -12,6 +12,7 @@ using WowPacketParser.Store;
 using WowPacketParser.Store.Objects.Data;
 using WowPacketParser.Store.Objects.UpdateFields;
 using WowPacketParserModule.V5_5_0_61735.Parsers;
+using static Mysqlx.Notice.Warning.Types;
 
 namespace WowPacketParserModule.V5_5_0_61735.UpdateFields.V2_5_6_68502
 {
@@ -1419,6 +1420,14 @@ namespace WowPacketParserModule.V5_5_0_61735.UpdateFields.V2_5_6_68502
                     if (changesMask[176 + i])
                     {
                         data.AttackRoundBaseTime[i] = packet.ReadUInt32("AttackRoundBaseTime", indexes, i);
+                        if (i == 0 && data.AttackRoundBaseTime[i] != 0 && stats == null)
+                            stats = new CreatureStatsAndResists();
+                        if (i == 0 && data.AttackRoundBaseTime[i] != 0 && stats.MeleeBaseAttackTime < data.AttackRoundBaseTime[i])
+                            stats.MeleeBaseAttackTime = data.AttackRoundBaseTime[i].Value;
+                        if (i == 1 && data.AttackRoundBaseTime[i] != 0 && stats == null)
+                            stats = new CreatureStatsAndResists();
+                        if (i == 1 && data.AttackRoundBaseTime[i] != 0 && stats.MeleeOffAttackTime < data.AttackRoundBaseTime[i])
+                            stats.MeleeOffAttackTime = data.AttackRoundBaseTime[i].Value;
                     }
                 }
             }

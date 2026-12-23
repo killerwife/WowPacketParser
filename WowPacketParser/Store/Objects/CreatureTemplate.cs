@@ -282,6 +282,8 @@ namespace WowPacketParser.Store.Objects
         public uint Entry;
         [DBFieldName("HeroicEntry")]
         public uint DifficultyEntry1;
+        [DBFieldName("Expansion")]
+        public int Expansion;
     }
 
     [DBTableName("creature_template_classlevelstats")]
@@ -295,6 +297,10 @@ namespace WowPacketParser.Store.Objects
         public float BaseDamageExp0;
         [DBFieldName("BaseDamageExp1")]
         public float BaseDamageExp1;
+        [DBFieldName("BaseDamageExp0OLD")]
+        public float BaseDamageExp0OLD;
+        [DBFieldName("BaseDamageExp1OLD")]
+        public float BaseDamageExp1OLD;
         [DBFieldName("BaseMeleeAttackPower")]
         public float BaseMeleeAttackPower;
     }

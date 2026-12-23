@@ -495,6 +495,9 @@ namespace WowPacketParser.SQL.Builders
             {
                 foreach (var data in Storage.CreatureStats)
                 {
+                    if (data.Value.AttackPower == 0)
+                        continue;
+
                     outputFile.Write(data.Value.ToString(StoreGetters.GetName(StoreNameType.Unit, (int)data.Value.Entry, false)));
                     if (!cls.ContainsKey(data.Value.Level * 100 + data.Value.Class))
                         cls.Add(data.Value.Level * 100 + data.Value.Class, ( 
@@ -523,6 +526,9 @@ namespace WowPacketParser.SQL.Builders
             {
                 if (Settings.TargetedDatabase == TargetedDatabase.TheBurningCrusade)
                 {
+                    float assumedMulti = 1.0f;
+                    float varHigh = 0.4f;
+
                     var clsDb = SQLDatabase.Get<CreatureTemplateClassLevelStatsCmangosTbc>();
                     foreach (var data in Storage.CreatureStats)
                     {
@@ -537,24 +543,42 @@ mainMinDmg = ((cCLS->BaseDamage * cinfo->DamageVariance) + (cCLS->BaseMeleeAttac
 mainMaxDmg = ((cCLS->BaseDamage * cinfo->DamageVariance * 1.5f) + (cCLS->BaseMeleeAttackPower / 14.0f)) * (cinfo->MeleeBaseAttackTime / 1000.0f) * damageMulti;
                              */
 
+                            var creatureTemplatesDb = SQLDatabase.Get<CreatureTemplateCmangosTbc>();
+                            var creatureTemplate = creatureTemplatesDb.Where(p => p.Data.Entry == data.Value.Entry).SingleOrDefault();
+
+                            float baseDmgExpac = 0;
+                            switch (creatureTemplate.Data.Expansion)
+                            {
+                                case 0:
+                                    baseDmgExpac = clsEntry.Data.BaseDamageExp0;
+                                    break;
+                                case 1:
+                                    baseDmgExpac = clsEntry.Data.BaseDamageExp1;
+                                    break;
+                            }
+
                             float attackPower = data.Value.AttackPower;
                             if (attackPower == 0)
                                 attackPower = clsEntry.Data.BaseMeleeAttackPower;
 
-                            float baseDmg = ((clsEntry.Data.BaseDamageExp0 * 1));
-                            float attackPowerBoostedDmg = (baseDmg + (attackPower / 14.0f)) * 1;
+                            float assumedAPScaler = 1;
+                            // divide by 2 for average
+                            float baseDmgFixed = (data.Value.MaxDamage + data.Value.MinDamage) / 2 / assumedMulti - (attackPower / 14.0f * assumedAPScaler) / assumedMulti;
+
+                            float baseDmg = ((baseDmgExpac * 1));
+                            float attackPowerBoostedDmg = (baseDmg + (attackPower / 14.0f) * assumedAPScaler);
 
                             multi = (data.Value.MaxDamage + data.Value.MinDamage) / (attackPowerBoostedDmg * 2);
                             variance = (data.Value.MaxDamage - data.Value.MinDamage) / multi / baseDmg;
 
-                            float roundedMulti = MathF.Round(multi, 2);
-                            float roundedVariance = MathF.Round(variance, 2);
+                            float roundedMulti = MathF.Round(multi, 1);
+                            float roundedVariance = MathF.Round(variance, 1);
 
-                            float calcMin = ((clsEntry.Data.BaseDamageExp0 - clsEntry.Data.BaseDamageExp0 * roundedVariance / 2) + (attackPower / 14.0f)) * roundedMulti;
-                            float calcMax = ((clsEntry.Data.BaseDamageExp0 + clsEntry.Data.BaseDamageExp0 * roundedVariance / 2) + (attackPower / 14.0f)) * roundedMulti;
+                            float calcMin = ((baseDmgExpac - baseDmgExpac * roundedVariance / 2) + (attackPower / 14.0f) * assumedAPScaler) * roundedMulti;
+                            float calcMax = ((baseDmgExpac + baseDmgExpac * roundedVariance / 2) + (attackPower / 14.0f) * assumedAPScaler) * roundedMulti;
 
                             if (!meleeDamage.ContainsKey((data.Value.Entry, data.Value.Level)))
-                                meleeDamage.Add((data.Value.Entry, data.Value.Level), (data.Value.Entry, MathF.Round(multi, 1), MathF.Round(variance, 1), data.Value.MinDamage, data.Value.MaxDamage, data.Value.MeleeBaseAttackTime, calcMin, calcMax, data.Value.AttackPower, clsEntry.Data.BaseMeleeAttackPower, data.Value.Level, data.Value.Class));
+                                meleeDamage.Add((data.Value.Entry, data.Value.Level), (data.Value.Entry, MathF.Round(multi, 6), MathF.Round(variance, 6), data.Value.MinDamage, data.Value.MaxDamage, data.Value.MeleeBaseAttackTime, calcMin, calcMax, data.Value.AttackPower, clsEntry.Data.BaseMeleeAttackPower, data.Value.Level, data.Value.Class));
                         }
                     }
                 }

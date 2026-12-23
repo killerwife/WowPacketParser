@@ -8,8 +8,10 @@ using WowPacketParser.Parsing;
 using WowPacketParser.Proto;
 using WowPacketParser.Store;
 using WowPacketParser.Store.Objects;
+using WowPacketParser.Store.Objects.Data;
 using WowPacketParser.Store.Objects.UpdateFields;
 using WowPacketParserModule.V6_0_2_19033.Enums;
+using static Mysqlx.Notice.Warning.Types;
 using CoreFields = WowPacketParser.Enums.Version;
 using CoreParsers = WowPacketParser.Parsing.Parsers;
 using MovementFlag = WowPacketParser.Enums.v4.MovementFlag;
@@ -185,6 +187,23 @@ namespace WowPacketParserModule.V5_5_0_61735.Parsers
                             case ObjectType.Unit:
                             {
                                 var data = (obj as Unit).UnitData = handler.ReadCreateUnitData(fieldsData, flags, index);
+                                CreatureStatsAndResists stats = null;
+                                if (Storage.CreatureStats.ContainsKey(obj.Guid.GetEntry() * 100 + (uint)data.Level.Value))
+                                    stats = Storage.CreatureStats[obj.Guid.GetEntry() * 100 + (uint)data.Level.Value];
+
+                                if (data.AttackRoundBaseTime[0] != 0 && stats == null)
+                                    stats = new CreatureStatsAndResists();
+                                if (data.AttackRoundBaseTime[0] != 0)
+                                    stats.MeleeBaseAttackTime = data.AttackRoundBaseTime[0].Value;
+
+                                if (stats != null && obj.Guid.GetEntry() != 0 && !Storage.CreatureStats.ContainsKey(obj.Guid.GetEntry() * 100 + (uint)data.Level.Value))
+                                {
+                                    stats.Entry = obj.Guid.GetEntry();
+                                    stats.Level = (uint)data.Level.Value;
+                                    stats.Class = data.ClassId.Value;
+                                    Storage.CreatureStats.Add(obj.Guid.GetEntry() * 100 + (uint)data.Level.Value, stats);
+                                }
+
                                 createObject.Values.Fields.UpdateData(data);
                                 break;
                             }
